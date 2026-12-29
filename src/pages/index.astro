@@ -1,0 +1,1402 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import {
+  AMBITI_CONFIG,
+  PROFILES_CONFIG,
+  getCountdownInfo,
+  getDeadlineGroupInfo,
+  loadBandiAtBuildTime,
+  matchesStatoFilter,
+  type StatoFilterMode,
+} from '../lib/bandi';
+
+const csvUrl = import.meta.env.PUBLIC_BANDI_CSV_URL || '';
+const contactEmail = import.meta.env.PUBLIC_CONTACT_EMAIL || '';
+const calUrl = import.meta.env.PUBLIC_CAL_URL || '';
+const ownerName = import.meta.env.PUBLIC_OWNER_NAME || 'Roberto Romano';
+const ownerFirst = ownerName.split(' ')[0];
+
+const { items: initialBandi, source: initialSource, updatedAt: initialUpdatedAt } =
+  await loadBandiAtBuildTime(csvUrl);
+
+const activeItems = initialBandi.filter((b) => matchesStatoFilter(b.stato, 'Attivi'));
+const archivedItems = initialBandi.filter((b) => b.stato === 'Scaduto' || b.stato === 'Sospeso');
+const defaultStato: StatoFilterMode = activeItems.length > 0 ? 'Attivi' : 'Tutti';
+const initialVisible = defaultStato === 'Attivi' ? activeItems : initialBandi;
+
+const clientBootstrap = JSON.stringify({
+  items: initialBandi,
+  source: initialSource,
+  updatedAt: initialUpdatedAt,
+  csvUrl,
+  contactEmail,
+  calUrl,
+  ownerName,
+  defaultStato,
+  profilesConfig: PROFILES_CONFIG,
+  ambitiConfig: AMBITI_CONFIG,
+});
+
+function statusDotColor(stato: string) {
+  if (stato === 'Aperto') return 'var(--st-open-dot)';
+  if (stato === 'In arrivo') return 'var(--st-upcoming-dot)';
+  if (stato === 'Sospeso') return 'var(--st-suspended-dot)';
+  return 'var(--st-expired-dot)';
+}
+
+function statusTextColor(stato: string) {
+  if (stato === 'Aperto') return 'var(--st-open-text)';
+  if (stato === 'In arrivo') return 'var(--st-upcoming-text)';
+  if (stato === 'Sospeso') return 'var(--st-suspended-text)';
+  return 'var(--text-muted)';
+}
+
+function urgencyPillStyle(tone: string) {
+  if (tone === 'urgent') return 'background-color: var(--st-suspended-bg); color: var(--st-suspended-text);';
+  if (tone === 'soon') return 'background-color: var(--urg-orange-bg); color: var(--urg-orange-text);';
+  if (tone === 'upcoming') return 'background-color: var(--urg-amber-bg); color: var(--urg-amber-text);';
+  if (tone === 'open') return 'background-color: var(--st-open-bg); color: var(--st-open-text);';
+  if (tone === 'suspended') return 'background-color: var(--st-suspended-bg); color: var(--st-suspended-text);';
+  return 'background-color: var(--st-expired-bg); color: var(--st-expired-text);';
+}
+
+function cleanGroupTitle(key: string): string {
+  if (key === 'within_5') return 'Scadono a breve';
+  if (key === 'within_10') return 'Entro 10 giorni';
+  if (key === 'within_15') return 'Entro 15 giorni';
+  if (key === 'after_15') return 'Prossime scadenze';
+  if (key === 'open_no_date') return 'A sportello o da definire';
+  if (key === 'suspended') return 'Sospesi';
+  return 'Archivio';
+}
+
+const groupOrder: string[] = [];
+const groupMap = new Map<string, typeof initialVisible>();
+for (const b of initialVisible) {
+  const g = getDeadlineGroupInfo(b).key;
+  if (!groupMap.has(g)) {
+    groupOrder.push(g);
+    groupMap.set(g, []);
+  }
+  groupMap.get(g)!.push(b);
+}
+---
+
+<BaseLayout title="Fund my project — Bandi audiovisivo">
+  <!-- Single Clean Sticky Top Bar -->
+  <header class="sticky top-0 z-30 h-16 border-b sticky-topbar">
+    <div class="max-w-[1200px] h-full mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
+      <a href="/" class="flex items-baseline gap-2.5 shrink-0">
+        <span class="font-editorial text-[25px] sm:text-[30px] leading-none tracking-tight whitespace-nowrap" style="color: var(--text-ink);">
+          Fund my project
+        </span>
+        <span class="hidden sm:inline text-xs font-medium whitespace-nowrap" style="color: var(--text-muted);">
+          Bandi audiovisivo
+        </span>
+      </a>
+
+      <div class="flex items-center gap-2 sm:gap-2.5 shrink-0">
+        <!-- Mobile compact icon theme toggle -->
+        <button
+          id="mobileThemeToggle"
+          type="button"
+          class="sm:hidden btn-soft w-9 h-9 inline-flex items-center justify-center cursor-pointer"
+          aria-label="Passa al tema scuro (Sala)"
+          aria-pressed="false"
+        >
+          <svg data-icon="moon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+          </svg>
+          <svg data-icon="sun" class="hidden w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" />
+            <path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41" />
+          </svg>
+        </button>
+
+        <!-- Desktop segmented theme switch -->
+        <div class="hidden sm:inline-flex seg-wrap items-center" role="group" aria-label="Tema grafico">
+          <button id="themeLightBtn" type="button" class="seg-btn is-active" aria-pressed="true">Carta</button>
+          <button id="themeDarkBtn" type="button" class="seg-btn" aria-pressed="false">Sala</button>
+        </div>
+
+        <button
+          id="generalAdvisoryBtn"
+          type="button"
+          class="btn-primary px-3.5 sm:px-4 py-2 text-xs font-semibold cursor-pointer whitespace-nowrap"
+        >
+          <span class="sm:hidden">Contatta</span>
+          <span class="hidden sm:inline">Chiedi a {ownerFirst}</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="mainContent" class="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 pb-8 space-y-6">
+    <!-- Compact Hero Search & Status Switch -->
+    <section class="flex flex-col md:flex-row md:items-center gap-3">
+      <div class="relative flex-1">
+        <label for="searchInput" class="sr-only">Cerca bandi</label>
+        <svg
+          class="w-4 h-4 pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2"
+          style="color: var(--text-muted);"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+        >
+          <circle cx="11" cy="11" r="7" />
+          <path stroke-linecap="round" d="M20 20l-3.5-3.5" />
+        </svg>
+        <input
+          id="searchInput"
+          type="text"
+          placeholder="Cerca bando, ente o regione..."
+          class="soft-input w-full pl-10 pr-10 py-2.5 text-sm"
+        />
+        <button
+          id="clearSearchBtn"
+          type="button"
+          aria-label="Cancella ricerca"
+          class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-full cursor-pointer"
+          style="color: var(--text-muted);"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="flex items-center justify-between md:justify-end gap-2.5 shrink-0">
+        <div class="seg-wrap inline-flex items-center" role="group" aria-label="Stato bandi">
+          <button type="button" data-seg-stato="Attivi" aria-pressed={defaultStato === 'Attivi' ? 'true' : 'false'} class={`seg-btn ${defaultStato === 'Attivi' ? 'is-active' : ''}`}>
+            Attivi <span id="segCountAttivi" class="font-mono-code text-[11px] opacity-70 ml-0.5">{activeItems.length}</span>
+          </button>
+          <button type="button" data-seg-stato="Tutti" aria-pressed={defaultStato === 'Tutti' ? 'true' : 'false'} class={`seg-btn ${defaultStato === 'Tutti' ? 'is-active' : ''}`}>
+            Tutti <span id="segCountTutti" class="font-mono-code text-[11px] opacity-70 ml-0.5">{initialBandi.length}</span>
+          </button>
+          <button type="button" data-seg-stato="Scaduto" aria-pressed="false" class="seg-btn">
+            Archivio <span id="segCountArchivio" class="font-mono-code text-[11px] opacity-70 ml-0.5">{archivedItems.length}</span>
+          </button>
+        </div>
+
+        <button
+          id="mobileFiltersBtn"
+          type="button"
+          class="lg:hidden btn-soft inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold cursor-pointer shrink-0"
+        >
+          <span>Filtri</span>
+          <span id="mobileFilterBadge" class="hidden font-mono-code text-[10px] px-1.5 py-0.5 rounded-full" style="background-color: var(--accent); color: var(--accent-fg);">0</span>
+        </button>
+
+        <select id="sortSelect" aria-label="Ordina bandi" class="hidden sm:block soft-select px-3 py-2 text-xs font-medium cursor-pointer">
+          <option value="deadline">Scadenza</option>
+          <option value="ente">Ente A–Z</option>
+          <option value="title">Titolo A–Z</option>
+        </select>
+      </div>
+    </section>
+
+    <!-- Workspace: Minimal 2-Group Sidebar + Spacious Bando Cards -->
+    <div class="lg:grid lg:grid-cols-[224px_minmax(0,1fr)] lg:gap-9 items-start">
+      <!-- Desktop Minimal Sidebar -->
+      <aside id="facetSidebar" aria-label="Filtri" class="hidden lg:block sticky top-24 space-y-6">
+        <div class="space-y-1">
+          <div class="flex items-center justify-between px-2.5 pb-1">
+            <h2 class="text-[11px] font-semibold uppercase tracking-[0.1em]" style="color: var(--text-muted);">
+              Profilo
+            </h2>
+            <button
+              id="sidebarResetBtn"
+              type="button"
+              class="hidden text-[11px] font-semibold hover:underline cursor-pointer"
+              style="color: var(--accent);"
+            >
+              Azzera
+            </button>
+          </div>
+          <div id="facetProfiloList" class="space-y-0.5" role="group" aria-label="Filtra per profilo">
+            {PROFILES_CONFIG.map((p) => (
+              <button
+                type="button"
+                data-facet-profilo={p.id}
+                aria-pressed={p.id === 'Tutti i profili' ? 'true' : 'false'}
+                class={`nav-pill ${p.id === 'Tutti i profili' ? 'is-active' : ''}`}
+              >
+                <span class="truncate">{p.label}</span>
+                <span class="nav-count">
+                  {p.id === 'Tutti i profili'
+                    ? initialVisible.length
+                    : initialVisible.filter((b) => b.profili.includes(p.id)).length}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div class="space-y-1 pt-5 border-t" style="border-color: var(--border-soft);">
+          <h2 class="px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-[0.1em]" style="color: var(--text-muted);">
+            Ambito
+          </h2>
+          <div id="facetAmbitoList" class="space-y-0.5" role="group" aria-label="Filtra per ambito">
+            {AMBITI_CONFIG.map((a) => (
+              <button
+                type="button"
+                data-facet-ambito={a.id}
+                aria-pressed={a.id === 'Tutti' ? 'true' : 'false'}
+                class={`nav-pill ${a.id === 'Tutti' ? 'is-active' : ''}`}
+              >
+                <span class="truncate">{a.label}</span>
+                <span class="nav-count">
+                  {a.id === 'Tutti'
+                    ? initialVisible.length
+                    : initialVisible.filter((b) => b.ambito === a.id).length}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div class="px-2.5 pt-2 flex items-center gap-2 text-[11px]" style="color: var(--text-muted);">
+          <span
+            id="syncStatusDot"
+            class="w-1.5 h-1.5 rounded-full shrink-0"
+            style={`background-color: ${initialSource === 'live' ? 'var(--st-open-dot)' : 'var(--urg-amber-dot)'};`}
+          ></span>
+          <span id="syncStatusText">
+            {initialSource === 'live' ? `Aggiornato ${initialUpdatedAt}` : `Locale · ${initialUpdatedAt}`}
+          </span>
+        </div>
+      </aside>
+
+      <!-- Main Bando-First Card Stream -->
+      <section aria-live="polite" class="min-w-0 space-y-6">
+        <!-- Active filter chips (only visible when filters are active) -->
+        <div id="activeChipsBar" class="hidden flex-wrap items-center gap-2"></div>
+
+        <!-- Grouped Card Stacks -->
+        <div id="resultsList" class="space-y-7">
+          {groupOrder.map((gKey) => {
+            const items = groupMap.get(gKey) || [];
+            return (
+              <div class="space-y-2.5">
+                <div class="flex items-center justify-between px-1">
+                  <h2 class="text-xs font-semibold uppercase tracking-[0.09em]" style="color: var(--text-muted);">
+                    {cleanGroupTitle(gKey)}
+                  </h2>
+                  <span class="font-mono-code text-[11px]" style="color: var(--text-muted);">
+                    {items.length}
+                  </span>
+                </div>
+
+                <div class="space-y-3">
+                  {items.map((item) => {
+                    const cd = getCountdownInfo(item);
+                    return (
+                      <article
+                        class="bando-card group p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                        role="button"
+                        tabindex="0"
+                        data-slug={item.slug}
+                        aria-label={`Apri scheda: ${item.titolo}`}
+                      >
+                        <div class="min-w-0 flex-1 space-y-2">
+                          <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                            <span class="inline-flex items-center gap-1.5 font-medium" style={`color: ${statusTextColor(item.stato)};`}>
+                              <span class="w-1.5 h-1.5 rounded-full" style={`background-color: ${statusDotColor(item.stato)};`}></span>
+                              {item.stato}
+                            </span>
+                            <span class="hidden sm:inline" style="color: var(--border-strong);" aria-hidden="true">·</span>
+                            <span style="color: var(--text-secondary);">
+                              {item.ente}
+                            </span>
+                            <span
+                              class="px-2 py-0.5 text-[11px] font-medium rounded-full"
+                              style="background-color: var(--bg-secondary); color: var(--text-muted);"
+                            >
+                              {item.ambito}
+                            </span>
+                          </div>
+
+                          <h3 class="text-[18px] sm:text-[19px] font-semibold leading-snug tracking-tight" style="color: var(--text-ink);">
+                            {item.titolo}
+                          </h3>
+                        </div>
+
+                        <div class="shrink-0 flex sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-1.5 sm:pl-4">
+                          <div class="font-mono-code text-[13px] font-medium tabular-nums" style="color: var(--text-ink);">
+                            {cd.formatted}
+                          </div>
+                          <div class="flex items-center gap-2">
+                            <span
+                              class="px-2.5 py-0.5 rounded-full font-mono-code text-[11px] font-medium"
+                              style={urgencyPillStyle(cd.tone)}
+                            >
+                              {cd.label}
+                            </span>
+                            <svg
+                              class="hidden sm:block w-4 h-4 transition-transform group-hover:translate-x-0.5"
+                              style="color: var(--text-muted);"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="1.8"
+                              viewBox="0 0 24 24"
+                              aria-hidden="true"
+                            >
+                              <path stroke-linecap="round" stroke-linejoin="round" d="M9 6l6 6-6 6" />
+                            </svg>
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <!-- Subtle Archive Link when viewing Active only -->
+        <div id="archiveLinkRow" class={`${defaultStato === 'Attivi' && archivedItems.length > 0 ? 'flex' : 'hidden'} items-center justify-center pt-2`}>
+          <button
+            id="showArchiveBtn"
+            type="button"
+            class="text-xs font-medium hover:underline cursor-pointer"
+            style="color: var(--text-muted);"
+          >
+            Vedi anche {archivedItems.length} bandi scaduti o sospesi (storico 2024–2026) →
+          </button>
+        </div>
+
+        <!-- Empty State -->
+        <div id="emptyState" class="hidden bando-card px-6 py-16 text-center space-y-3" style="cursor: default;">
+          <h3 class="font-editorial text-3xl" style="color: var(--text-ink);">Nessun bando trovato</h3>
+          <p class="text-sm" style="color: var(--text-secondary);">
+            Prova a cambiare filtro o includere anche l’archivio.
+          </p>
+          <div class="pt-2 flex items-center justify-center gap-2.5">
+            <button id="emptyShowAllBtn" type="button" class="btn-soft px-4 py-2 text-xs font-semibold cursor-pointer">
+              Mostra tutti
+            </button>
+            <button id="emptyResetBtn" type="button" class="btn-primary px-4 py-2 text-xs font-semibold cursor-pointer">
+              Azzera filtri
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Mobile Filter Drawer -->
+  <div id="mobileFilterDrawer" class="hidden fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Filtri">
+    <div id="mobileFilterBackdrop" class="fixed inset-0" style="background-color: var(--modal-backdrop); backdrop-filter: blur(2px);"></div>
+    <div class="drawer-panel fixed inset-y-0 left-0 w-full max-w-xs border-r rounded-r-2xl flex flex-col">
+      <div class="px-5 py-4 border-b flex items-center justify-between" style="border-color: var(--border-soft);">
+        <span class="text-sm font-semibold" style="color: var(--text-ink);">Filtri</span>
+        <button id="closeMobileFilterBtn" type="button" class="p-1.5 rounded-full cursor-pointer" style="color: var(--text-muted);" aria-label="Chiudi filtri">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <div id="mobileFacetBody" class="flex-1 overflow-y-auto subtle-scroll p-4 space-y-6"></div>
+      <div class="p-4 border-t flex items-center gap-2" style="border-color: var(--border-soft);">
+        <button id="mobileResetFiltersBtn" type="button" class="btn-soft px-4 py-2.5 text-xs font-semibold cursor-pointer">
+          Azzera
+        </button>
+        <button id="mobileApplyFiltersBtn" type="button" class="btn-primary flex-1 py-2.5 text-xs font-semibold cursor-pointer">
+          Vedi bandi
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right Slide-Over Inspector Drawer (All Rich Details Live Here) -->
+  <div id="inspectorDrawer" class="hidden fixed inset-0 z-40" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+    <div id="inspectorBackdrop" class="fixed inset-0" style="background-color: var(--modal-backdrop); backdrop-filter: blur(2px);"></div>
+    <div class="drawer-panel fixed inset-y-0 right-0 w-full max-w-xl sm:rounded-l-2xl border-l flex flex-col overflow-hidden">
+      <div class="px-6 pt-5 pb-4 border-b shrink-0 space-y-2.5" style="border-color: var(--border-soft);">
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span id="drawerStatusPill"></span>
+            <span id="drawerEnte" class="text-xs font-medium truncate" style="color: var(--text-secondary);"></span>
+          </div>
+          <button id="closeDrawerBtn" type="button" class="p-1.5 rounded-full cursor-pointer shrink-0 hover:opacity-70" style="color: var(--text-muted);" aria-label="Chiudi scheda">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <h2 id="drawerTitle" class="font-editorial text-3xl leading-[1.08]" style="color: var(--text-ink);"></h2>
+
+        <div class="flex flex-wrap items-center gap-3 text-xs" style="color: var(--text-muted);">
+          <span id="drawerScadenzaLine" class="font-mono-code font-medium" style="color: var(--text-ink);"></span>
+          <span aria-hidden="true">·</span>
+          <span id="drawerMetaLine"></span>
+          <a id="drawerDedicatedPageLink" href="#" class="hidden underline ml-auto" style="color: var(--official);">
+            Pagina PDF ↗
+          </a>
+        </div>
+      </div>
+
+      <div class="flex-1 overflow-y-auto subtle-scroll px-6 py-5 space-y-6 text-sm">
+        <p id="drawerDescrizione" class="leading-relaxed" style="color: var(--text-ink);"></p>
+
+        <div id="drawerMassimaleWrap" class="hidden rounded-xl px-4 py-3 text-xs" style="background-color: var(--bg-secondary);">
+          <span class="font-semibold" style="color: var(--text-ink);">Massimale:</span>
+          <span id="drawerMassimale" class="ml-1.5" style="color: var(--text-secondary);"></span>
+        </div>
+
+        <!-- Operational PA Box -->
+        <div class="rounded-xl p-4 space-y-2.5 text-xs border" style="background-color: var(--official-soft); border-color: var(--official-border);">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-semibold" style="color: var(--official);">Presentazione e requisiti PA</span>
+            <span id="drawerPaSourceBadge" class="text-[11px]" style="color: var(--text-muted);"></span>
+          </div>
+          <dl class="space-y-1.5 leading-relaxed">
+            <div>
+              <dt class="inline font-semibold" style="color: var(--text-ink);">Portale:</dt>
+              <dd id="drawerPaPortale" class="inline ml-1" style="color: var(--text-secondary);"></dd>
+            </div>
+            <div>
+              <dt class="inline font-semibold" style="color: var(--text-ink);">Credenziali:</dt>
+              <dd id="drawerPaCredenziali" class="inline ml-1" style="color: var(--text-secondary);"></dd>
+            </div>
+            <div>
+              <dt class="inline font-semibold" style="color: var(--text-ink);">Documenti base:</dt>
+              <dd id="drawerPaDocumenti" class="inline ml-1" style="color: var(--text-secondary);"></dd>
+            </div>
+          </dl>
+        </div>
+
+        <!-- History -->
+        <div class="space-y-2.5">
+          <h3 class="text-xs font-semibold uppercase tracking-[0.08em]" style="color: var(--text-muted);">
+            Storico edizioni
+          </h3>
+          <p id="drawerFinestra" class="text-xs leading-relaxed" style="color: var(--text-secondary);"></p>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+            <div class="rounded-xl p-3" style="background-color: var(--bg-secondary);">
+              <div class="font-mono-code font-semibold" style="color: var(--text-ink);">2024</div>
+              <p id="drawerS2024" class="mt-1 leading-snug" style="color: var(--text-secondary);"></p>
+            </div>
+            <div class="rounded-xl p-3" style="background-color: var(--bg-secondary);">
+              <div class="font-mono-code font-semibold" style="color: var(--text-ink);">2025</div>
+              <p id="drawerS2025" class="mt-1 leading-snug" style="color: var(--text-secondary);"></p>
+            </div>
+            <div class="rounded-xl p-3" style="background-color: var(--bg-secondary);">
+              <div class="font-mono-code font-semibold" style="color: var(--text-ink);">2026</div>
+              <p id="drawerS2026" class="mt-1 leading-snug" style="color: var(--text-secondary);"></p>
+            </div>
+          </div>
+        </div>
+
+        <div id="drawerProfili" class="flex flex-wrap gap-1.5"></div>
+      </div>
+
+      <!-- Sticky Footer -->
+      <div class="px-6 py-4 border-t shrink-0 flex flex-wrap items-center justify-between gap-2" style="background-color: var(--bg-surface); border-color: var(--border-soft);">
+        <div class="flex flex-wrap gap-2">
+          <button id="drawerCopyWaBtn" type="button" class="btn-soft px-3.5 py-2 text-xs font-semibold cursor-pointer">
+            Copia WhatsApp
+          </button>
+          <button id="drawerDownloadIcsBtn" type="button" class="hidden btn-soft px-3.5 py-2 text-xs font-semibold cursor-pointer">
+            Calendario
+          </button>
+        </div>
+        <div class="flex flex-wrap gap-2 ml-auto">
+          <a id="drawerOfficialLink" href="#" target="_blank" rel="noopener noreferrer" class="btn-official px-4 py-2 text-xs font-semibold">
+            Avviso ↗
+          </a>
+          <button id="drawerContactBtn" type="button" class="btn-primary px-4 py-2 text-xs font-semibold cursor-pointer">
+            Chiedi a {ownerFirst}
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Soft Rounded Zero-IP Contact Modal -->
+  <div id="contactModal" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="contactModalTitle" role="dialog" aria-modal="true">
+    <div id="contactModalBackdrop" class="fixed inset-0" style="background-color: var(--modal-backdrop); backdrop-filter: blur(2px);"></div>
+    <div class="flex min-h-full items-center justify-center p-4 sm:p-6">
+      <div class="relative w-full max-w-lg rounded-2xl border overflow-hidden" style="background-color: var(--bg-elevated); border-color: var(--border-soft); box-shadow: 0 24px 60px rgba(0,0,0,0.18);">
+        <div class="px-6 pt-5 pb-4 border-b flex items-start justify-between gap-4" style="border-color: var(--border-soft);">
+          <div class="space-y-1">
+            <h2 id="contactModalTitle" class="font-editorial text-3xl leading-tight" style="color: var(--text-ink);">
+              Chiedi una verifica
+            </h2>
+            <p id="contactModalSub" class="text-xs" style="color: var(--text-secondary);">
+              Nessun invio di soggetti o sceneggiature: bastano i dati essenziali.
+            </p>
+          </div>
+          <button id="closeContactModalBtn" type="button" class="p-1.5 rounded-full cursor-pointer" style="color: var(--text-muted);" aria-label="Chiudi">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="px-6 py-5 space-y-4">
+          <div class="seg-wrap grid grid-cols-2" role="group" aria-label="Tipo richiesta">
+            <button id="intentVerifyBtn" type="button" aria-pressed="true" class="seg-btn is-active text-center">Verifica idoneità</button>
+            <button id="intentQuoteBtn" type="button" aria-pressed="false" class="seg-btn text-center">Supporto domanda</button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <label class="block space-y-1">
+              <span class="font-medium" style="color: var(--text-secondary);">Chi presenta</span>
+              <select id="leadProfilo" class="soft-select w-full px-3 py-2 text-xs">
+                <option value="Società di produzione">Società di produzione</option>
+                <option value="Autori e Sceneggiatori">Autori / Sceneggiatori</option>
+                <option value="Scuole o ETS">Scuola / Ente / ETS</option>
+                <option value="Festival o Esercente">Festival / Esercente</option>
+                <option value="Distributore o Sales">Distributore / Sales</option>
+              </select>
+            </label>
+            <label class="block space-y-1">
+              <span class="font-medium" style="color: var(--text-secondary);">Regione</span>
+              <input id="leadRegione" type="text" placeholder="Es. Lazio" class="soft-input w-full px-3 py-2 text-xs" />
+            </label>
+            <label class="block space-y-1">
+              <span class="font-medium" style="color: var(--text-secondary);">Fase</span>
+              <select id="leadFase" class="soft-select w-full px-3 py-2 text-xs">
+                <option value="Scrittura / Sviluppo">Scrittura / Sviluppo</option>
+                <option value="Produzione">Produzione</option>
+                <option value="Post-produzione">Post-produzione</option>
+                <option value="Distribuzione / Festival">Distribuzione / Festival</option>
+                <option value="Formazione / Scuole">Formazione / Scuole</option>
+              </select>
+            </label>
+            <label class="block space-y-1">
+              <span class="font-medium" style="color: var(--text-secondary);">Quando chiamarti</span>
+              <input id="leadDisponibilita" type="text" placeholder="Es. mattine" class="soft-input w-full px-3 py-2 text-xs" />
+            </label>
+          </div>
+
+          <pre id="briefPreview" class="font-mono-code text-[11px] p-3.5 rounded-xl whitespace-pre-wrap leading-relaxed" style="background-color: var(--bg-secondary); color: var(--text-ink);"></pre>
+
+          <div class="pt-2 flex flex-wrap items-center justify-between gap-2">
+            <button id="copyBriefBtn" type="button" class="btn-soft px-4 py-2 text-xs font-semibold cursor-pointer">
+              Copia testo
+            </button>
+            <div class="flex flex-wrap gap-2">
+              {calUrl && (
+                <a href={calUrl} target="_blank" rel="noopener noreferrer" class="btn-soft px-4 py-2 text-xs font-semibold">
+                  Prenota call
+                </a>
+              )}
+              <a id="mailtoBriefBtn" href="#" class="btn-primary px-5 py-2 text-xs font-semibold">
+                Apri email
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script id="fmp-bootstrap-data" type="application/json" set:html={clientBootstrap}></script>
+
+  <script>
+    import {
+      type Bando,
+      type SortMode,
+      type StatoFilterMode,
+      buildICSContent,
+      buildWhatsAppShareText,
+      getCountdownInfo,
+      getDeadlineGroupInfo,
+      getPaGuidance,
+      matchesStatoFilter,
+      normalizeSearchText,
+      parseDatasetFromCSV,
+      sortBandi,
+    } from '../lib/bandi';
+
+    interface BootstrapData {
+      items: Bando[];
+      source: 'live' | 'sample';
+      updatedAt: string;
+      csvUrl: string;
+      contactEmail: string;
+      calUrl: string;
+      ownerName: string;
+      defaultStato: StatoFilterMode;
+      profilesConfig: Array<{ id: string; label: string; subtitle: string }>;
+      ambitiConfig: Array<{ id: string; label: string; subtitle: string }>;
+    }
+
+    const rawEl = document.getElementById('fmp-bootstrap-data');
+    const bootstrap: BootstrapData = rawEl
+      ? JSON.parse(rawEl.textContent || '{}')
+      : {
+          items: [],
+          source: 'sample',
+          updatedAt: '',
+          csvUrl: '',
+          contactEmail: '',
+          calUrl: '',
+          ownerName: 'Roberto Romano',
+          defaultStato: 'Attivi',
+          profilesConfig: [],
+          ambitiConfig: [],
+        };
+
+    const REQUESTED_KEY = 'fmp_requested_bandi_v2';
+    const state = {
+      allBandi: bootstrap.items || [],
+      preRenderedSlugs: new Set((bootstrap.items || []).map((i) => i.slug)),
+      stato: (bootstrap.defaultStato || 'Attivi') as StatoFilterMode,
+      profilo: 'Tutti i profili',
+      ambito: 'Tutti',
+      search: '',
+      sort: 'deadline' as SortMode,
+      intent: 'verifica' as 'verifica' | 'preventivo',
+      selectedBando: null as Bando | null,
+      requested: new Set<string>(),
+      lastFocused: null as HTMLElement | null,
+    };
+
+    try {
+      const saved = JSON.parse(localStorage.getItem(REQUESTED_KEY) || '[]');
+      if (Array.isArray(saved)) state.requested = new Set(saved.filter((x) => typeof x === 'string'));
+    } catch {}
+
+    function esc(s: string): string {
+      return String(s || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function statusDotColor(stato: string): string {
+      if (stato === 'Aperto') return 'var(--st-open-dot)';
+      if (stato === 'In arrivo') return 'var(--st-upcoming-dot)';
+      if (stato === 'Sospeso') return 'var(--st-suspended-dot)';
+      return 'var(--st-expired-dot)';
+    }
+
+    function statusTextColor(stato: string): string {
+      if (stato === 'Aperto') return 'var(--st-open-text)';
+      if (stato === 'In arrivo') return 'var(--st-upcoming-text)';
+      if (stato === 'Sospeso') return 'var(--st-suspended-text)';
+      return 'var(--text-muted)';
+    }
+
+    function statusPillHTML(stato: string): string {
+      let style = 'background-color: var(--st-expired-bg); color: var(--st-expired-text);';
+      if (stato === 'Aperto') style = 'background-color: var(--st-open-bg); color: var(--st-open-text);';
+      else if (stato === 'In arrivo') style = 'background-color: var(--st-upcoming-bg); color: var(--st-upcoming-text);';
+      else if (stato === 'Sospeso') style = 'background-color: var(--st-suspended-bg); color: var(--st-suspended-text);';
+      return `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap" style="${style}"><span class="w-1.5 h-1.5 rounded-full" style="background-color: ${statusDotColor(stato)};"></span>${esc(stato)}</span>`;
+    }
+
+    function urgencyPillStyle(tone: string): string {
+      if (tone === 'urgent') return 'background-color: var(--st-suspended-bg); color: var(--st-suspended-text);';
+      if (tone === 'soon') return 'background-color: var(--urg-orange-bg); color: var(--urg-orange-text);';
+      if (tone === 'upcoming') return 'background-color: var(--urg-amber-bg); color: var(--urg-amber-text);';
+      if (tone === 'open') return 'background-color: var(--st-open-bg); color: var(--st-open-text);';
+      if (tone === 'suspended') return 'background-color: var(--st-suspended-bg); color: var(--st-suspended-text);';
+      return 'background-color: var(--st-expired-bg); color: var(--st-expired-text);';
+    }
+
+    function cleanGroupTitle(key: string): string {
+      if (key === 'within_5') return 'Scadono a breve';
+      if (key === 'within_10') return 'Entro 10 giorni';
+      if (key === 'within_15') return 'Entro 15 giorni';
+      if (key === 'after_15') return 'Prossime scadenze';
+      if (key === 'open_no_date') return 'A sportello o da definire';
+      if (key === 'suspended') return 'Sospesi';
+      return 'Archivio';
+    }
+
+    function toast(msg: string, tone: 'default' | 'error' = 'default') {
+      const fn = (window as unknown as { fmpShowToast?: (m: string, t?: string) => void }).fmpShowToast;
+      if (fn) fn(msg, tone);
+    }
+
+    async function copyText(text: string): Promise<boolean> {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    function matchesFilters(
+      item: Bando,
+      opts: { ignoreStato?: boolean; ignoreProfilo?: boolean; ignoreAmbito?: boolean } = {}
+    ): boolean {
+      if (!opts.ignoreStato) {
+        if (state.stato === 'Scaduto') {
+          if (item.stato !== 'Scaduto' && item.stato !== 'Sospeso') return false;
+        } else if (!matchesStatoFilter(item.stato, state.stato)) {
+          return false;
+        }
+      }
+      if (!opts.ignoreProfilo && state.profilo !== 'Tutti i profili' && !item.profili.includes(state.profilo as never)) {
+        return false;
+      }
+      if (!opts.ignoreAmbito && state.ambito !== 'Tutti' && item.ambito !== state.ambito) return false;
+      if (state.search.trim()) {
+        const q = normalizeSearchText(state.search);
+        if (q && !item._searchIndex.includes(q)) return false;
+      }
+      return true;
+    }
+
+    function activeFilterCount(): number {
+      let count = 0;
+      if (state.profilo !== 'Tutti i profili') count++;
+      if (state.ambito !== 'Tutti') count++;
+      if (state.search.trim()) count++;
+      return count;
+    }
+
+    function syncUrl() {
+      try {
+        const url = new URL(window.location.href);
+        const set = (k: string, v: string, def: string) => {
+          if (!v || v === def) url.searchParams.delete(k);
+          else url.searchParams.set(k, v);
+        };
+        set('stato', state.stato, bootstrap.defaultStato);
+        set('profilo', state.profilo, 'Tutti i profili');
+        set('ambito', state.ambito, 'Tutti');
+        set('sort', state.sort, 'deadline');
+        set('q', state.search.trim(), '');
+        window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+      } catch {}
+    }
+
+    function readUrl() {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const s = params.get('stato') as StatoFilterMode | null;
+        const p = params.get('profilo');
+        const a = params.get('ambito');
+        const sort = params.get('sort') as SortMode | null;
+        const q = params.get('q');
+
+        if (s && ['Attivi', 'Tutti', 'Scaduto'].includes(s)) state.stato = s;
+        if (p && bootstrap.profilesConfig.some((x) => x.id === p)) state.profilo = p;
+        if (a && bootstrap.ambitiConfig.some((x) => x.id === a)) state.ambito = a;
+        if (sort && ['deadline', 'ente', 'title'].includes(sort)) {
+          state.sort = sort;
+          const sortEl = document.getElementById('sortSelect') as HTMLSelectElement | null;
+          if (sortEl) sortEl.value = sort;
+        }
+        if (q) {
+          state.search = q;
+          const inp = document.getElementById('searchInput') as HTMLInputElement | null;
+          if (inp) inp.value = q;
+        }
+      } catch {}
+    }
+
+    function renderSegmentedCounts() {
+      const base = state.allBandi.filter((i) => matchesFilters(i, { ignoreStato: true }));
+      const attivi = base.filter((b) => matchesStatoFilter(b.stato, 'Attivi')).length;
+      const archivio = base.filter((b) => b.stato === 'Scaduto' || b.stato === 'Sospeso').length;
+
+      const setTxt = (id: string, val: number) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = String(val);
+      };
+      setTxt('segCountAttivi', attivi);
+      setTxt('segCountTutti', base.length);
+      setTxt('segCountArchivio', archivio);
+
+      document.querySelectorAll('[data-seg-stato]').forEach((btn) => {
+        const active = btn.getAttribute('data-seg-stato') === state.stato;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-pressed', String(active));
+      });
+    }
+
+    function renderFacetGroupHTML(kind: 'profilo' | 'ambito', prefix = ''): string {
+      if (kind === 'profilo') {
+        const base = state.allBandi.filter((i) => matchesFilters(i, { ignoreProfilo: true }));
+        return bootstrap.profilesConfig
+          .map((p) => {
+            const count = p.id === 'Tutti i profili' ? base.length : base.filter((i) => i.profili.includes(p.id as never)).length;
+            const active = state.profilo === p.id;
+            return `<button type="button" data-${prefix}facet-profilo="${esc(p.id)}" aria-pressed="${active}" class="nav-pill ${active ? 'is-active' : ''}"><span class="truncate">${esc(p.label)}</span><span class="nav-count">${count}</span></button>`;
+          })
+          .join('');
+      }
+      const base = state.allBandi.filter((i) => matchesFilters(i, { ignoreAmbito: true }));
+      return bootstrap.ambitiConfig
+        .map((a) => {
+          const count = a.id === 'Tutti' ? base.length : base.filter((i) => i.ambito === a.id).length;
+          const active = state.ambito === a.id;
+          return `<button type="button" data-${prefix}facet-ambito="${esc(a.id)}" aria-pressed="${active}" class="nav-pill ${active ? 'is-active' : ''}"><span class="truncate">${esc(a.label)}</span><span class="nav-count">${count}</span></button>`;
+        })
+        .join('');
+    }
+
+    function bindFacetHandlers(container: ParentNode, prefix = '') {
+      container.querySelectorAll(`[data-${prefix}facet-profilo]`).forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const val = btn.getAttribute(`data-${prefix}facet-profilo`) || 'Tutti i profili';
+          state.profilo = state.profilo === val && val !== 'Tutti i profili' ? 'Tutti i profili' : val;
+          renderApp();
+        });
+      });
+      container.querySelectorAll(`[data-${prefix}facet-ambito]`).forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const val = btn.getAttribute(`data-${prefix}facet-ambito`) || 'Tutti';
+          state.ambito = state.ambito === val && val !== 'Tutti' ? 'Tutti' : val;
+          renderApp();
+        });
+      });
+    }
+
+    function renderSidebars() {
+      const pEl = document.getElementById('facetProfiloList');
+      const aEl = document.getElementById('facetAmbitoList');
+      if (pEl) pEl.innerHTML = renderFacetGroupHTML('profilo');
+      if (aEl) aEl.innerHTML = renderFacetGroupHTML('ambito');
+      const sidebar = document.getElementById('facetSidebar');
+      if (sidebar) bindFacetHandlers(sidebar);
+
+      const mobileBody = document.getElementById('mobileFacetBody');
+      if (mobileBody) {
+        mobileBody.innerHTML = `
+          <div class="space-y-1.5 sm:hidden">
+            <h3 class="px-2.5 text-[11px] font-semibold uppercase tracking-[0.1em]" style="color: var(--text-muted);">Ordina</h3>
+            <select id="mobileSortSelect" aria-label="Ordina bandi" class="soft-select w-full px-3 py-2 text-xs font-medium cursor-pointer">
+              <option value="deadline" ${state.sort === 'deadline' ? 'selected' : ''}>Scadenza più vicina</option>
+              <option value="ente" ${state.sort === 'ente' ? 'selected' : ''}>Ente A–Z</option>
+              <option value="title" ${state.sort === 'title' ? 'selected' : ''}>Titolo A–Z</option>
+            </select>
+          </div>
+          <div class="space-y-1 sm:pt-0 pt-4 sm:border-t-0 border-t" style="border-color: var(--border-soft);">
+            <h3 class="px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-[0.1em]" style="color: var(--text-muted);">Profilo</h3>
+            <div class="space-y-0.5">${renderFacetGroupHTML('profilo', 'm-')}</div>
+          </div>
+          <div class="space-y-1 pt-4 border-t" style="border-color: var(--border-soft);">
+            <h3 class="px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-[0.1em]" style="color: var(--text-muted);">Ambito</h3>
+            <div class="space-y-0.5">${renderFacetGroupHTML('ambito', 'm-')}</div>
+          </div>
+        `;
+        bindFacetHandlers(mobileBody, 'm-');
+        mobileBody.querySelector('#mobileSortSelect')?.addEventListener('change', (e) => {
+          const val = (e.target as HTMLSelectElement).value as SortMode;
+          state.sort = val;
+          const desktopSort = document.getElementById('sortSelect') as HTMLSelectElement | null;
+          if (desktopSort) desktopSort.value = val;
+          renderApp();
+        });
+      }
+
+      const activeCount = activeFilterCount();
+      document.getElementById('sidebarResetBtn')?.classList.toggle('hidden', activeCount === 0);
+      const badge = document.getElementById('mobileFilterBadge');
+      if (badge) {
+        badge.textContent = String(activeCount);
+        badge.classList.toggle('hidden', activeCount === 0);
+      }
+    }
+
+    function renderChips() {
+      const bar = document.getElementById('activeChipsBar');
+      if (!bar) return;
+      const chips: string[] = [];
+      if (state.profilo !== 'Tutti i profili') {
+        chips.push(`<button type="button" data-chip="profilo" class="filter-chip">${esc(state.profilo)} <span aria-hidden="true">×</span></button>`);
+      }
+      if (state.ambito !== 'Tutti') {
+        chips.push(`<button type="button" data-chip="ambito" class="filter-chip">${esc(state.ambito)} <span aria-hidden="true">×</span></button>`);
+      }
+      if (state.search.trim()) {
+        chips.push(`<button type="button" data-chip="search" class="filter-chip">"${esc(state.search.trim())}" <span aria-hidden="true">×</span></button>`);
+      }
+
+      if (!chips.length) {
+        bar.classList.add('hidden');
+        bar.classList.remove('flex');
+        bar.innerHTML = '';
+        return;
+      }
+
+      bar.classList.remove('hidden');
+      bar.classList.add('flex');
+      bar.innerHTML = `${chips.join('')}<button type="button" data-chip="all" class="text-xs font-medium ml-1 hover:underline cursor-pointer" style="color: var(--accent);">Azzera</button>`;
+      bar.querySelectorAll('[data-chip]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const k = btn.getAttribute('data-chip');
+          if (k === 'profilo') state.profilo = 'Tutti i profili';
+          else if (k === 'ambito') state.ambito = 'Tutti';
+          else if (k === 'search') {
+            state.search = '';
+            const inp = document.getElementById('searchInput') as HTMLInputElement | null;
+            if (inp) inp.value = '';
+          } else {
+            resetFilters(false);
+            return;
+          }
+          renderApp();
+        });
+      });
+    }
+
+    function cardHTML(item: Bando): string {
+      const cd = getCountdownInfo(item);
+      const selected =
+        state.selectedBando?.slug === item.slug &&
+        !document.getElementById('inspectorDrawer')?.classList.contains('hidden');
+      const reqDot = state.requested.has(item.titolo)
+        ? `<span class="px-2 py-0.5 text-[11px] font-medium rounded-full" style="background-color: var(--accent-soft); color: var(--accent);">Contattato</span>`
+        : '';
+
+      return `
+        <article
+          class="bando-card ${selected ? 'is-selected' : ''} group p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          role="button"
+          tabindex="0"
+          data-slug="${esc(item.slug)}"
+          aria-label="Apri scheda: ${esc(item.titolo)}"
+        >
+          <div class="min-w-0 flex-1 space-y-2">
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+              <span class="inline-flex items-center gap-1.5 font-medium" style="color: ${statusTextColor(item.stato)};">
+                <span class="w-1.5 h-1.5 rounded-full" style="background-color: ${statusDotColor(item.stato)};"></span>
+                ${esc(item.stato)}
+              </span>
+              <span class="hidden sm:inline" style="color: var(--border-strong);" aria-hidden="true">·</span>
+              <span style="color: var(--text-secondary);">${esc(item.ente)}</span>
+              <span class="px-2 py-0.5 text-[11px] font-medium rounded-full" style="background-color: var(--bg-secondary); color: var(--text-muted);">${esc(item.ambito)}</span>
+              ${reqDot}
+            </div>
+
+            <h3 class="text-[18px] sm:text-[19px] font-semibold leading-snug tracking-tight" style="color: var(--text-ink);">${esc(item.titolo)}</h3>
+          </div>
+
+          <div class="shrink-0 flex sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-1.5 sm:pl-4">
+            <div class="font-mono-code text-[13px] font-medium tabular-nums" style="color: var(--text-ink);">${esc(cd.formatted)}</div>
+            <div class="flex items-center gap-2">
+              <span class="px-2.5 py-0.5 rounded-full font-mono-code text-[11px] font-medium" style="${urgencyPillStyle(cd.tone)}">${esc(cd.label)}</span>
+              <svg class="hidden sm:block w-4 h-4 transition-transform group-hover:translate-x-0.5" style="color: var(--text-muted);" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 6l6 6-6 6" />
+              </svg>
+            </div>
+          </div>
+        </article>
+      `;
+    }
+
+    function renderResults() {
+      const filtered = sortBandi(
+        state.allBandi.filter((i) => matchesFilters(i)),
+        state.sort
+      );
+
+      const listEl = document.getElementById('resultsList');
+      const emptyEl = document.getElementById('emptyState');
+      const archRow = document.getElementById('archiveLinkRow');
+      const archBtn = document.getElementById('showArchiveBtn');
+      const mobileApply = document.getElementById('mobileApplyFiltersBtn');
+
+      if (mobileApply) {
+        mobileApply.textContent = `Vedi ${filtered.length} ${filtered.length === 1 ? 'bando' : 'bandi'}`;
+      }
+
+      const archCount = state.allBandi.filter((b) => b.stato === 'Scaduto' || b.stato === 'Sospeso').length;
+      if (archRow && archBtn) {
+        archBtn.textContent = `Vedi anche ${archCount} bandi scaduti o sospesi (storico 2024–2026) →`;
+        const show = state.stato === 'Attivi' && archCount > 0 && filtered.length > 0;
+        archRow.classList.toggle('hidden', !show);
+        archRow.classList.toggle('flex', show);
+      }
+
+      if (!listEl || !emptyEl) return;
+      if (!filtered.length) {
+        listEl.classList.add('hidden');
+        emptyEl.classList.remove('hidden');
+        listEl.innerHTML = '';
+        return;
+      }
+
+      listEl.classList.remove('hidden');
+      emptyEl.classList.add('hidden');
+
+      if (state.sort === 'deadline') {
+        const order: string[] = [];
+        const groups = new Map<string, Bando[]>();
+        filtered.forEach((b) => {
+          const k = getDeadlineGroupInfo(b).key;
+          if (!groups.has(k)) {
+            order.push(k);
+            groups.set(k, []);
+          }
+          groups.get(k)!.push(b);
+        });
+
+        listEl.innerHTML = order
+          .map((k) => {
+            const items = groups.get(k) || [];
+            return `
+              <div class="space-y-2.5">
+                <div class="flex items-center justify-between px-1">
+                  <h2 class="text-xs font-semibold uppercase tracking-[0.09em]" style="color: var(--text-muted);">${esc(cleanGroupTitle(k))}</h2>
+                  <span class="font-mono-code text-[11px]" style="color: var(--text-muted);">${items.length}</span>
+                </div>
+                <div class="space-y-3">${items.map(cardHTML).join('')}</div>
+              </div>
+            `;
+          })
+          .join('');
+      } else {
+        listEl.innerHTML = `<div class="space-y-3">${filtered.map(cardHTML).join('')}</div>`;
+      }
+
+      listEl.querySelectorAll('article[data-slug]').forEach((card) => {
+        const slug = card.getAttribute('data-slug') || '';
+        const item = state.allBandi.find((b) => b.slug === slug);
+        if (!item) return;
+        card.addEventListener('click', () => openDrawer(item));
+        card.addEventListener('keydown', (e) => {
+          const ke = e as KeyboardEvent;
+          if (e.target === card && (ke.key === 'Enter' || ke.key === ' ')) {
+            ke.preventDefault();
+            openDrawer(item);
+          }
+        });
+      });
+    }
+
+    function renderApp() {
+      document.getElementById('clearSearchBtn')?.classList.toggle('hidden', state.search.trim() === '');
+      syncUrl();
+      renderSegmentedCounts();
+      renderSidebars();
+      renderChips();
+      renderResults();
+    }
+
+    function resetFilters(includeAll = false) {
+      if (includeAll) state.stato = 'Tutti';
+      state.profilo = 'Tutti i profili';
+      state.ambito = 'Tutti';
+      state.search = '';
+      const inp = document.getElementById('searchInput') as HTMLInputElement | null;
+      if (inp) inp.value = '';
+      renderApp();
+    }
+
+    function openDrawer(item: Bando) {
+      state.lastFocused = document.activeElement as HTMLElement | null;
+      state.selectedBando = item;
+
+      const cd = getCountdownInfo(item);
+      const pa = getPaGuidance(item);
+      const drawer = document.getElementById('inspectorDrawer');
+      if (!drawer) return;
+
+      document.getElementById('drawerStatusPill')!.innerHTML = statusPillHTML(item.stato);
+      document.getElementById('drawerEnte')!.textContent = item.ente;
+      document.getElementById('drawerTitle')!.textContent = item.titolo;
+      document.getElementById('drawerScadenzaLine')!.textContent = cd.hasDate ? `${cd.formatted} (${cd.label})` : cd.label;
+      document.getElementById('drawerMetaLine')!.textContent = `${item.ambito} · ${item.categoria}`;
+      document.getElementById('drawerDescrizione')!.textContent = item.descrizione || 'Nessuna descrizione disponibile.';
+      document.getElementById('drawerFinestra')!.textContent = item.finestra_attesa || 'Calendario in aggiornamento.';
+      document.getElementById('drawerS2024')!.textContent = item.storico_2024 || 'ND';
+      document.getElementById('drawerS2025')!.textContent = item.storico_2025 || 'ND';
+      document.getElementById('drawerS2026')!.textContent = item.storico_2026 || 'ND';
+
+      const massWrap = document.getElementById('drawerMassimaleWrap');
+      if (massWrap) {
+        if (item.massimale) {
+          document.getElementById('drawerMassimale')!.textContent = item.massimale;
+          massWrap.classList.remove('hidden');
+        } else {
+          massWrap.classList.add('hidden');
+        }
+      }
+
+      const pageLink = document.getElementById('drawerDedicatedPageLink') as HTMLAnchorElement | null;
+      if (pageLink) {
+        if (state.preRenderedSlugs.has(item.slug)) {
+          pageLink.href = `/bandi/${item.slug}/`;
+          pageLink.classList.remove('hidden');
+        } else {
+          pageLink.classList.add('hidden');
+        }
+      }
+
+      document.getElementById('drawerPaSourceBadge')!.textContent = pa.isInferred ? 'Orientativo' : 'Verificato';
+      document.getElementById('drawerPaPortale')!.textContent = pa.portale;
+      document.getElementById('drawerPaCredenziali')!.textContent = pa.credenziali;
+      document.getElementById('drawerPaDocumenti')!.textContent = pa.documenti;
+
+      const profiliEl = document.getElementById('drawerProfili');
+      if (profiliEl) {
+        profiliEl.innerHTML = item.profili
+          .map(
+            (p) => `<span class="px-2.5 py-1 rounded-full text-[11px]" style="background-color: var(--bg-secondary); color: var(--text-secondary);">${esc(p)}</span>`
+          )
+          .join('');
+      }
+
+      const offBtn = document.getElementById('drawerOfficialLink') as HTMLAnchorElement | null;
+      if (offBtn) {
+        if (item.link) {
+          offBtn.href = item.link;
+          offBtn.classList.remove('hidden');
+        } else {
+          offBtn.classList.add('hidden');
+        }
+      }
+
+      document.getElementById('drawerDownloadIcsBtn')?.classList.toggle('hidden', !cd.hasDate);
+      drawer.classList.remove('hidden');
+      document.body.classList.add('overflow-hidden');
+      renderResults();
+      document.getElementById('closeDrawerBtn')?.focus();
+    }
+
+    function closeDrawer() {
+      const drawer = document.getElementById('inspectorDrawer');
+      if (!drawer || drawer.classList.contains('hidden')) return;
+      drawer.classList.add('hidden');
+      if (document.getElementById('contactModal')?.classList.contains('hidden')) {
+        document.body.classList.remove('overflow-hidden');
+      }
+      renderResults();
+      state.lastFocused?.focus?.();
+    }
+
+    function openMobileFilterDrawer() {
+      state.lastFocused = document.activeElement as HTMLElement | null;
+      document.getElementById('mobileFilterDrawer')?.classList.remove('hidden');
+      document.body.classList.add('overflow-hidden');
+      document.getElementById('closeMobileFilterBtn')?.focus();
+    }
+
+    function closeMobileFilterDrawer() {
+      document.getElementById('mobileFilterDrawer')?.classList.add('hidden');
+      if (
+        document.getElementById('inspectorDrawer')?.classList.contains('hidden') &&
+        document.getElementById('contactModal')?.classList.contains('hidden')
+      ) {
+        document.body.classList.remove('overflow-hidden');
+      }
+      state.lastFocused?.focus?.();
+    }
+
+    function buildBrief(): string {
+      const item = state.selectedBando;
+      const profilo = (document.getElementById('leadProfilo') as HTMLSelectElement | null)?.value || '';
+      const regione = (document.getElementById('leadRegione') as HTMLInputElement | null)?.value || '';
+      const fase = (document.getElementById('leadFase') as HTMLSelectElement | null)?.value || '';
+      const disp = (document.getElementById('leadDisponibilita') as HTMLInputElement | null)?.value || '';
+
+      const subject = item
+        ? state.intent === 'preventivo'
+          ? `Supporto domanda: ${item.titolo}`
+          : `Verifica idoneità: ${item.titolo}`
+        : state.intent === 'preventivo'
+          ? 'Supporto domanda bando audiovisivo'
+          : 'Verifica idoneità bandi audiovisivo';
+
+      const body = [
+        `Ciao ${bootstrap.ownerName.split(' ')[0]},`,
+        '',
+        item
+          ? `Vorrei ${state.intent === 'preventivo' ? 'valutare il supporto per la domanda' : 'verificare l’idoneità'} per "${item.titolo}".`
+          : 'Vorrei una breve verifica sui bandi più adatti.',
+        '',
+        `Profilo: ${profilo}`,
+        `Regione: ${regione || 'da definire'}`,
+        `Fase: ${fase}`,
+        `Disponibilità: ${disp || 'da concordare'}`,
+        '',
+        'Grazie,',
+      ].join('\n');
+
+      const preview = document.getElementById('briefPreview');
+      if (preview) preview.textContent = body;
+
+      const mailBtn = document.getElementById('mailtoBriefBtn') as HTMLAnchorElement | null;
+      if (mailBtn) {
+        mailBtn.href = `mailto:${bootstrap.contactEmail || ''}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+      }
+      return body;
+    }
+
+    function setIntent(intent: 'verifica' | 'preventivo') {
+      state.intent = intent;
+      const vBtn = document.getElementById('intentVerifyBtn');
+      const qBtn = document.getElementById('intentQuoteBtn');
+      vBtn?.classList.toggle('is-active', intent === 'verifica');
+      qBtn?.classList.toggle('is-active', intent === 'preventivo');
+      vBtn?.setAttribute('aria-pressed', String(intent === 'verifica'));
+      qBtn?.setAttribute('aria-pressed', String(intent === 'preventivo'));
+      buildBrief();
+    }
+
+    function openContactModal(item: Bando | null) {
+      closeDrawer();
+      state.lastFocused = document.activeElement as HTMLElement | null;
+      state.selectedBando = item;
+      const modal = document.getElementById('contactModal');
+      if (!modal) return;
+      document.getElementById('contactModalTitle')!.textContent = item ? item.titolo : 'Chiedi una verifica';
+      setIntent('verifica');
+
+      if (item) {
+        state.requested.add(item.titolo);
+        try {
+          localStorage.setItem(REQUESTED_KEY, JSON.stringify(Array.from(state.requested)));
+        } catch {}
+        renderResults();
+      }
+      modal.classList.remove('hidden');
+      document.body.classList.add('overflow-hidden');
+      document.getElementById('closeContactModalBtn')?.focus();
+    }
+
+    function closeContactModal() {
+      document.getElementById('contactModal')?.classList.add('hidden');
+      document.body.classList.remove('overflow-hidden');
+      state.lastFocused?.focus?.();
+    }
+
+    async function syncLiveInBackground() {
+      const url = (bootstrap.csvUrl || '').trim();
+      if (!url || !/^https?:\/\//i.test(url) || url.includes('example-proxy.workers.dev')) return;
+      try {
+        const sep = url.includes('?') ? '&' : '?';
+        const res = await fetch(`${url}${sep}_cb=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const text = await res.text();
+        if (/^\s*<!doctype html|<html[\s>]/i.test(text)) return;
+        const parsed = parseDatasetFromCSV(text);
+        if (parsed.length > 0) {
+          state.allBandi = parsed;
+          const updated = parsed.map((r) => r.ultimo_aggiornamento).find(Boolean);
+          const now = new Date();
+          const label =
+            updated ||
+            `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
+          const dot = document.getElementById('syncStatusDot');
+          const txt = document.getElementById('syncStatusText');
+          if (dot) dot.style.backgroundColor = 'var(--st-open-dot)';
+          if (txt) txt.textContent = `Aggiornato ${label}`;
+          renderApp();
+        }
+      } catch {}
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      readUrl();
+      renderApp();
+      syncLiveInBackground();
+
+      document.getElementById('generalAdvisoryBtn')?.addEventListener('click', () => openContactModal(null));
+      document.getElementById('sidebarResetBtn')?.addEventListener('click', () => resetFilters(false));
+
+      document.querySelectorAll('[data-seg-stato]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.stato = (btn.getAttribute('data-seg-stato') || 'Attivi') as StatoFilterMode;
+          renderApp();
+        });
+      });
+
+      document.getElementById('showArchiveBtn')?.addEventListener('click', () => {
+        state.stato = 'Tutti';
+        renderApp();
+      });
+
+      const searchInput = document.getElementById('searchInput') as HTMLInputElement | null;
+      let timer: number | undefined;
+      searchInput?.addEventListener('input', () => {
+        state.search = searchInput.value;
+        window.clearTimeout(timer);
+        timer = window.setTimeout(() => renderApp(), 140);
+      });
+      document.getElementById('clearSearchBtn')?.addEventListener('click', () => {
+        state.search = '';
+        if (searchInput) {
+          searchInput.value = '';
+          searchInput.focus();
+        }
+        renderApp();
+      });
+
+      document.getElementById('sortSelect')?.addEventListener('change', (e) => {
+        state.sort = (e.target as HTMLSelectElement).value as SortMode;
+        renderApp();
+      });
+
+      document.getElementById('emptyShowAllBtn')?.addEventListener('click', () => resetFilters(true));
+      document.getElementById('emptyResetBtn')?.addEventListener('click', () => resetFilters(false));
+
+      document.getElementById('mobileFiltersBtn')?.addEventListener('click', openMobileFilterDrawer);
+      document.getElementById('closeMobileFilterBtn')?.addEventListener('click', closeMobileFilterDrawer);
+      document.getElementById('mobileFilterBackdrop')?.addEventListener('click', closeMobileFilterDrawer);
+      document.getElementById('mobileApplyFiltersBtn')?.addEventListener('click', closeMobileFilterDrawer);
+      document.getElementById('mobileResetFiltersBtn')?.addEventListener('click', () => resetFilters(false));
+
+      document.getElementById('closeDrawerBtn')?.addEventListener('click', closeDrawer);
+      document.getElementById('inspectorBackdrop')?.addEventListener('click', closeDrawer);
+      document.getElementById('drawerContactBtn')?.addEventListener('click', () => openContactModal(state.selectedBando));
+      document.getElementById('drawerCopyWaBtn')?.addEventListener('click', async () => {
+        if (!state.selectedBando) return;
+        const pageUrl = state.preRenderedSlugs.has(state.selectedBando.slug)
+          ? `${window.location.origin}/bandi/${state.selectedBando.slug}/`
+          : window.location.href;
+        const ok = await copyText(buildWhatsAppShareText(state.selectedBando, pageUrl));
+        toast(ok ? 'Copiato per WhatsApp' : 'Copia non riuscita', ok ? 'default' : 'error');
+      });
+      document.getElementById('drawerDownloadIcsBtn')?.addEventListener('click', () => {
+        if (!state.selectedBando) return;
+        const ics = buildICSContent(state.selectedBando);
+        if (!ics) return;
+        const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `scadenza-${state.selectedBando.slug}.ics`;
+        a.click();
+        URL.revokeObjectURL(url);
+        toast('Promemoria scaricato');
+      });
+
+      document.getElementById('closeContactModalBtn')?.addEventListener('click', closeContactModal);
+      document.getElementById('contactModalBackdrop')?.addEventListener('click', closeContactModal);
+      document.getElementById('intentVerifyBtn')?.addEventListener('click', () => setIntent('verifica'));
+      document.getElementById('intentQuoteBtn')?.addEventListener('click', () => setIntent('preventivo'));
+      ['leadProfilo', 'leadRegione', 'leadFase', 'leadDisponibilita'].forEach((id) => {
+        document.getElementById(id)?.addEventListener('input', buildBrief);
+        document.getElementById(id)?.addEventListener('change', buildBrief);
+      });
+      document.getElementById('copyBriefBtn')?.addEventListener('click', async () => {
+        const ok = await copyText(buildBrief());
+        toast(ok ? 'Testo copiato' : 'Copia non riuscita', ok ? 'default' : 'error');
+      });
+
+      window.addEventListener('popstate', () => {
+        readUrl();
+        renderApp();
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          if (!document.getElementById('contactModal')?.classList.contains('hidden')) closeContactModal();
+          else if (!document.getElementById('inspectorDrawer')?.classList.contains('hidden')) closeDrawer();
+          else if (!document.getElementById('mobileFilterDrawer')?.classList.contains('hidden')) closeMobileFilterDrawer();
+        } else if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName || '')) {
+          e.preventDefault();
+          searchInput?.focus();
+        }
+      });
+    });
+  </script>
+</BaseLayout>

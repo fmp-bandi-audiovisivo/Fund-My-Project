@@ -1,0 +1,24 @@
+name: Bandi Source Watcher (PROPOSTE_AI)
+
+# Solo esecuzione manuale: tutti i trigger automatici / cron sono disattivati.
+on:
+  workflow_dispatch:
+
+jobs:
+  watch-sources:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run watcher (dry-run)
+        env:
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          GOOGLE_SHEETS_SPREADSHEET_ID: ${{ secrets.GOOGLE_SHEETS_SPREADSHEET_ID }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+        run: node scripts/bandi-watcher/check-sources.mjs --dry-run

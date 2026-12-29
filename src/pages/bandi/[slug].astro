@@ -1,0 +1,275 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import {
+  type Bando,
+  buildICSContent,
+  buildWhatsAppShareText,
+  getCountdownInfo,
+  getPaGuidance,
+  loadBandiAtBuildTime,
+} from '../../lib/bandi';
+
+export async function getStaticPaths() {
+  const csvUrl = import.meta.env.PUBLIC_BANDI_CSV_URL || '';
+  const { items } = await loadBandiAtBuildTime(csvUrl);
+  return items.map((bando) => ({
+    params: { slug: bando.slug },
+    props: { bando },
+  }));
+}
+
+interface Props {
+  bando: Bando;
+}
+
+const { bando } = Astro.props;
+const cd = getCountdownInfo(bando);
+const pa = getPaGuidance(bando);
+const ownerName = import.meta.env.PUBLIC_OWNER_NAME || 'Roberto Romano';
+const ownerFirst = ownerName.split(' ')[0];
+const contactEmail = import.meta.env.PUBLIC_CONTACT_EMAIL || '';
+const calUrl = import.meta.env.PUBLIC_CAL_URL || '';
+
+const mailSubject = `Verifica idoneità: ${bando.titolo}`;
+const mailBody = [
+  `Ciao ${ownerFirst},`,
+  '',
+  `Vorrei verificare l’idoneità per il bando "${bando.titolo}".`,
+  '',
+  'Profilo: ',
+  'Regione: ',
+  'Fase: ',
+  'Disponibilità: ',
+  '',
+  'Grazie,',
+].join('\n');
+const mailHref = `mailto:${contactEmail}?subject=${encodeURIComponent(mailSubject)}&body=${encodeURIComponent(mailBody)}`;
+const waText = buildWhatsAppShareText(bando);
+const icsPayload = buildICSContent(bando) || '';
+
+function statusStyle(stato: string) {
+  if (stato === 'Aperto') return 'background-color: var(--st-open-bg); color: var(--st-open-text);';
+  if (stato === 'In arrivo') return 'background-color: var(--st-upcoming-bg); color: var(--st-upcoming-text);';
+  if (stato === 'Sospeso') return 'background-color: var(--st-suspended-bg); color: var(--st-suspended-text);';
+  return 'background-color: var(--st-expired-bg); color: var(--st-expired-text);';
+}
+
+function statusDot(stato: string) {
+  if (stato === 'Aperto') return 'var(--st-open-dot)';
+  if (stato === 'In arrivo') return 'var(--st-upcoming-dot)';
+  if (stato === 'Sospeso') return 'var(--st-suspended-dot)';
+  return 'var(--st-expired-dot)';
+}
+
+function urgencyStyle(tone: string) {
+  if (tone === 'urgent') return 'background-color: var(--st-suspended-bg); color: var(--st-suspended-text);';
+  if (tone === 'soon') return 'background-color: var(--urg-orange-bg); color: var(--urg-orange-text);';
+  if (tone === 'upcoming') return 'background-color: var(--urg-amber-bg); color: var(--urg-amber-text);';
+  if (tone === 'open') return 'background-color: var(--st-open-bg); color: var(--st-open-text);';
+  if (tone === 'suspended') return 'background-color: var(--st-suspended-bg); color: var(--st-suspended-text);';
+  return 'background-color: var(--st-expired-bg); color: var(--st-expired-text);';
+}
+---
+
+<BaseLayout
+  title={`${bando.titolo} — Fund my project`}
+  description={`${bando.ente} · ${bando.ambito} · ${bando.descrizione.slice(0, 140)}`}
+  canonicalPath={`/bandi/${bando.slug}/`}
+>
+  <header class="sticky top-0 z-30 h-16 border-b sticky-topbar no-print">
+    <div class="max-w-4xl h-full mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
+      <a href="/" class="inline-flex items-center gap-1.5 text-sm font-medium hover:opacity-75" style="color: var(--text-ink);">
+        <span aria-hidden="true">←</span>
+        <span>Tutti i bandi</span>
+      </a>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="printPdfBtn" type="button" class="hidden sm:inline-flex btn-soft px-3.5 py-1.5 text-xs font-semibold cursor-pointer">
+          Salva PDF
+        </button>
+        <button
+          id="mobileThemeToggle"
+          type="button"
+          class="sm:hidden btn-soft w-9 h-9 inline-flex items-center justify-center cursor-pointer"
+          aria-label="Passa al tema scuro (Sala)"
+          aria-pressed="false"
+        >
+          <svg data-icon="moon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+          </svg>
+          <svg data-icon="sun" class="hidden w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" />
+            <path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41" />
+          </svg>
+        </button>
+        <div class="hidden sm:inline-flex seg-wrap items-center" role="group" aria-label="Tema grafico">
+          <button id="themeLightBtn" type="button" class="seg-btn is-active">Carta</button>
+          <button id="themeDarkBtn" type="button" class="seg-btn">Sala</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main id="mainContent" class="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-6">
+    <!-- Hero Card -->
+    <section class="rounded-2xl p-6 sm:p-8 surface space-y-4 print-break-inside-avoid" style="box-shadow: var(--shadow-card);">
+      <div class="flex flex-wrap items-center gap-2.5 text-xs">
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-semibold" style={statusStyle(bando.stato)}>
+          <span class="w-1.5 h-1.5 rounded-full" style={`background-color: ${statusDot(bando.stato)};`}></span>
+          {bando.stato}
+        </span>
+        <span style="color: var(--text-secondary);">{bando.ente}</span>
+        <span class="px-2 py-0.5 rounded-full" style="background-color: var(--bg-secondary); color: var(--text-muted);">
+          {bando.ambito}
+        </span>
+      </div>
+
+      <h1 class="font-editorial text-4xl sm:text-5xl font-normal tracking-tight leading-[1.06]" style="color: var(--text-ink);">
+        {bando.titolo}
+      </h1>
+
+      <p class="text-[15px] leading-relaxed max-w-[65ch]" style="color: var(--text-secondary);">
+        {bando.descrizione}
+      </p>
+
+      {bando.massimale && (
+        <div class="rounded-xl px-4 py-3 text-xs max-w-[65ch]" style="background-color: var(--bg-secondary);">
+          <span class="font-semibold" style="color: var(--text-ink);">Massimale:</span>
+          <span class="ml-1.5" style="color: var(--text-secondary);">{bando.massimale}</span>
+        </div>
+      )}
+
+      {bando.profili.length > 0 && (
+        <div class="flex flex-wrap gap-1.5">
+          {bando.profili.map((p) => (
+            <span class="px-2.5 py-1 rounded-full text-[11px]" style="background-color: var(--bg-secondary); color: var(--text-secondary);">
+              {p}
+            </span>
+          ))}
+        </div>
+      )}
+
+      <div class="pt-4 border-t flex flex-wrap items-center justify-between gap-4" style="border-color: var(--border-soft);">
+        <div class="flex items-center gap-2.5">
+          <span class="font-mono-code text-xl font-semibold" style="color: var(--text-ink);">{cd.formatted}</span>
+          <span class="px-2.5 py-0.5 rounded-full font-mono-code text-[11px] font-medium" style={urgencyStyle(cd.tone)}>{cd.label}</span>
+        </div>
+
+        <div class="flex flex-wrap gap-2 no-print">
+          {bando.link && (
+            <a href={bando.link} target="_blank" rel="noopener noreferrer" class="btn-official px-4 py-2 text-xs font-semibold">
+              Avviso ufficiale ↗
+            </a>
+          )}
+          <a href={mailHref} class="btn-primary px-4 py-2 text-xs font-semibold">
+            Chiedi a {ownerFirst}
+          </a>
+          {calUrl && (
+            <a href={calUrl} target="_blank" rel="noopener noreferrer" class="btn-soft px-4 py-2 text-xs font-semibold">
+              Prenota call
+            </a>
+          )}
+        </div>
+      </div>
+    </section>
+
+    <!-- Operational PA Card -->
+    <section class="rounded-2xl p-6 border space-y-3 text-sm print-break-inside-avoid" style="background-color: var(--official-soft); border-color: var(--official-border);">
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="font-semibold text-xs uppercase tracking-[0.08em]" style="color: var(--official);">
+          Presentazione e requisiti PA
+        </h2>
+        <span class="text-xs" style="color: var(--text-muted);">
+          {pa.isInferred ? 'Orientativo' : 'Verificato'}
+        </span>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs leading-relaxed">
+        <div>
+          <div class="font-semibold mb-1" style="color: var(--text-ink);">Portale</div>
+          <p style="color: var(--text-secondary);">{pa.portale}</p>
+        </div>
+        <div>
+          <div class="font-semibold mb-1" style="color: var(--text-ink);">Credenziali</div>
+          <p style="color: var(--text-secondary);">{pa.credenziali}</p>
+        </div>
+        <div>
+          <div class="font-semibold mb-1" style="color: var(--text-ink);">Documenti base</div>
+          <p style="color: var(--text-secondary);">{pa.documenti}</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- History Card -->
+    <section class="rounded-2xl p-6 surface space-y-4 print-break-inside-avoid" style="box-shadow: var(--shadow-card);">
+      <h2 class="text-xs font-semibold uppercase tracking-[0.08em]" style="color: var(--text-muted);">
+        Storico edizioni
+      </h2>
+      {bando.finestra_attesa && (
+        <p class="text-sm leading-relaxed" style="color: var(--text-secondary);">{bando.finestra_attesa}</p>
+      )}
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+        <div class="rounded-xl p-3.5" style="background-color: var(--bg-secondary);">
+          <div class="font-mono-code font-semibold" style="color: var(--text-ink);">2024</div>
+          <p class="mt-1 leading-relaxed" style="color: var(--text-secondary);">{bando.storico_2024 || 'ND'}</p>
+        </div>
+        <div class="rounded-xl p-3.5" style="background-color: var(--bg-secondary);">
+          <div class="font-mono-code font-semibold" style="color: var(--text-ink);">2025</div>
+          <p class="mt-1 leading-relaxed" style="color: var(--text-secondary);">{bando.storico_2025 || 'ND'}</p>
+        </div>
+        <div class="rounded-xl p-3.5" style="background-color: var(--bg-secondary);">
+          <div class="font-mono-code font-semibold" style="color: var(--text-ink);">2026</div>
+          <p class="mt-1 leading-relaxed" style="color: var(--text-secondary);">{bando.storico_2026 || 'ND'}</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Utility Bar -->
+    <div class="flex flex-wrap items-center justify-between gap-3 pt-1 no-print">
+      <div class="flex flex-wrap gap-2">
+        <button id="copyWaDetailBtn" type="button" data-wa={waText} class="btn-soft px-4 py-2 text-xs font-semibold cursor-pointer">
+          Copia per WhatsApp
+        </button>
+        {icsPayload && (
+          <button id="downloadIcsDetailBtn" type="button" data-ics={icsPayload} data-slug={bando.slug} class="btn-soft px-4 py-2 text-xs font-semibold cursor-pointer">
+            Calendario (.ics)
+          </button>
+        )}
+      </div>
+      {bando.link_secondario && (
+        <a href={bando.link_secondario} target="_blank" rel="noopener noreferrer" class="text-xs underline" style="color: var(--official);">
+          Link secondario ↗
+        </a>
+      )}
+    </div>
+  </main>
+
+  <script is:inline>
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('printPdfBtn')?.addEventListener('click', () => window.print());
+      document.getElementById('copyWaDetailBtn')?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        const text = `${btn.getAttribute('data-wa') || ''}\nScheda: ${window.location.href}`;
+        try {
+          await navigator.clipboard.writeText(text);
+          window.fmpShowToast?.('Copiato per WhatsApp');
+        } catch {
+          window.fmpShowToast?.('Copia non riuscita', 'error');
+        }
+      });
+      document.getElementById('downloadIcsDetailBtn')?.addEventListener('click', (e) => {
+        const btn = e.currentTarget;
+        const ics = btn.getAttribute('data-ics') || '';
+        const slug = btn.getAttribute('data-slug') || 'bando';
+        if (!ics) return;
+        const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `scadenza-${slug}.ics`;
+        a.click();
+        URL.revokeObjectURL(url);
+        window.fmpShowToast?.('Promemoria scaricato');
+      });
+    });
+  </script>
+</BaseLayout>

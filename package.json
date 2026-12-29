@@ -1,0 +1,24 @@
+{
+  "name": "fund-my-project",
+  "type": "module",
+  "version": "2.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "check": "astro check",
+    "cf:preview": "wrangler dev",
+    "watcher:dry-run": "node scripts/bandi-watcher/check-sources.mjs --dry-run"
+  },
+  "dependencies": {
+    "@tailwindcss/vite": "^4.1.0",
+    "astro": "^7.5.3",
+    "tailwindcss": "^4.1.0"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "typescript": "^5.8.0",
+    "wrangler": "^4.0.0"
+  }
+}

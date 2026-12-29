@@ -1,0 +1,269 @@
+---
+import '../styles/global.css';
+
+interface Props {
+  title?: string;
+  description?: string;
+  canonicalPath?: string;
+}
+
+const {
+  title = 'Fund my project — Bandi audiovisivo',
+  description = 'Mappa aggiornata di bandi e contributi per il cinema e l’audiovisivo: filtra per profilo, territorio e scadenza.',
+  canonicalPath = '/',
+} = Astro.props;
+
+const ownerName = import.meta.env.PUBLIC_OWNER_NAME || 'Roberto Romano';
+const ownerPiva = import.meta.env.PUBLIC_OWNER_PIVA || '02804120695';
+const ownerCity = import.meta.env.PUBLIC_OWNER_CITY || 'Roma';
+const contactEmail = import.meta.env.PUBLIC_CONTACT_EMAIL || '';
+const umamiSrc = import.meta.env.PUBLIC_UMAMI_SRC || '';
+const umamiWebsiteId = import.meta.env.PUBLIC_UMAMI_WEBSITE_ID || '';
+
+const currentYear = new Date().getFullYear();
+---
+
+<!doctype html>
+<html lang="it" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="it_IT" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta name="theme-color" content="#F7F5F0" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>{title}</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- Anti-FOUC theme bootstrap -->
+    <script is:inline>
+      (() => {
+        try {
+          const saved = localStorage.getItem('fmp_theme');
+          if (saved === 'dark' || saved === 'light') {
+            document.documentElement.setAttribute('data-theme', saved);
+            return;
+          }
+          if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+            document.documentElement.setAttribute('data-theme', 'dark');
+          }
+        } catch {}
+      })();
+    </script>
+
+    {umamiSrc && umamiWebsiteId && (
+      <script defer src={umamiSrc} data-website-id={umamiWebsiteId}></script>
+    )}
+  </head>
+  <body class="min-h-screen flex flex-col overflow-x-hidden" data-canonical-path={canonicalPath}>
+    <a
+      href="#mainContent"
+      class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[70] focus:px-4 focus:py-2 focus:text-xs focus:font-semibold btn-primary no-print"
+    >
+      Vai ai bandi
+    </a>
+
+    <slot />
+
+    <footer class="mt-16 border-t no-print" style="border-color: var(--border-soft);">
+      <div class="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs" style="color: var(--text-muted);">
+        <div class="space-y-0.5">
+          <div style="color: var(--text-secondary);">
+            © {currentYear} <strong style="color: var(--text-ink);">{ownerName}</strong>
+            {ownerPiva && <> · P.IVA <span class="font-mono-code">{ownerPiva}</span></>}
+            {ownerCity && <> · {ownerCity}</>}
+          </div>
+          <div>
+            Rassegna informativa: verifica sempre i requisiti sui portali ufficiali degli enti.
+          </div>
+        </div>
+
+        <nav aria-label="Informative legali" class="flex flex-wrap items-center gap-5 font-medium">
+          <button type="button" data-legal-tab="privacy" class="hover:underline cursor-pointer" style="color: var(--text-secondary);">
+            Privacy
+          </button>
+          <button type="button" data-legal-tab="cookie" class="hover:underline cursor-pointer" style="color: var(--text-secondary);">
+            Cookie
+          </button>
+          <button type="button" data-legal-tab="terms" class="hover:underline cursor-pointer" style="color: var(--text-secondary);">
+            Termini
+          </button>
+        </nav>
+      </div>
+    </footer>
+
+    <!-- Shared Legal Modal -->
+    <div id="legalModal" class="hidden fixed inset-0 z-[60] overflow-y-auto no-print" aria-labelledby="legalModalTitle" role="dialog" aria-modal="true">
+      <div id="legalModalBackdrop" class="fixed inset-0" style="background-color: var(--modal-backdrop); backdrop-filter: blur(2px);"></div>
+      <div class="flex min-h-full items-center justify-center p-4 sm:p-6">
+        <div class="relative w-full max-w-xl rounded-2xl border overflow-hidden" style="background-color: var(--bg-elevated); border-color: var(--border-soft); box-shadow: 0 24px 60px rgba(0,0,0,0.18);">
+          <div class="px-6 py-4 border-b flex items-center justify-between gap-4" style="border-color: var(--border-soft);">
+            <h2 id="legalModalTitle" class="font-editorial text-2xl" style="color: var(--text-ink);">
+              Informative legali
+            </h2>
+            <button id="closeLegalModalBtn" type="button" class="p-1.5 rounded-full cursor-pointer hover:opacity-70" style="color: var(--text-muted);" aria-label="Chiudi informativa">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="px-6 pt-3 flex gap-1.5" role="tablist">
+            <button type="button" role="tab" data-legal-switch="privacy" class="px-3 py-1.5 text-xs font-medium rounded-full cursor-pointer">
+              Privacy
+            </button>
+            <button type="button" role="tab" data-legal-switch="cookie" class="px-3 py-1.5 text-xs font-medium rounded-full cursor-pointer">
+              Cookie
+            </button>
+            <button type="button" role="tab" data-legal-switch="terms" class="px-3 py-1.5 text-xs font-medium rounded-full cursor-pointer">
+              Termini
+            </button>
+          </div>
+
+          <div id="legalModalBody" class="px-6 py-5 space-y-3 text-xs sm:text-sm leading-relaxed max-h-[60vh] overflow-y-auto" style="color: var(--text-secondary);"></div>
+
+          <div class="px-6 py-4 border-t flex items-center justify-end" style="border-color: var(--border-soft);">
+            <button id="footerCloseLegalModalBtn" type="button" class="btn-primary px-5 py-2 text-xs font-semibold cursor-pointer">
+              Chiudi
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-[70] flex flex-col gap-2 pointer-events-none max-w-sm no-print" aria-live="polite"></div>
+
+    <script is:inline define:vars={{ ownerName, ownerPiva, ownerCity, contactEmail }}>
+      (() => {
+        const safeEmail = contactEmail || 'riferimento indicato nel sito';
+        const LEGAL_CONTENT = {
+          privacy: {
+            title: 'Privacy Policy (GDPR)',
+            html: `
+              <p><strong style="color: var(--text-ink);">Titolare:</strong> ${ownerName}${ownerPiva ? `, P.IVA ${ownerPiva}` : ''}${ownerCity ? `, ${ownerCity}` : ''} · <span class="font-mono-code">${safeEmail}</span>.</p>
+              <p>Il catalogo è pubblico e senza registrazione. Non è richiesto l'invio online di soggetti o sceneggiature: eventuali dati di contatto sono trattati solo per rispondere alle richieste di verifica o consulenza.</p>
+              <p>Puoi chiedere accesso o cancellazione in qualsiasi momento scrivendo al titolare.</p>
+            `,
+          },
+          cookie: {
+            title: 'Cookie e Storage',
+            html: `
+              <p>Nessun cookie di profilazione o tracciamento pubblicitario.</p>
+              <p>Il browser salva localmente solo il tema scelto (<code class="font-mono-code">fmp_theme</code>) e i bandi per cui hai avviato un contatto (<code class="font-mono-code">fmp_requested_bandi_v2</code>).</p>
+            `,
+          },
+          terms: {
+            title: 'Termini d’uso',
+            html: `
+              <p><em>Fund my project</em> offre una sintesi orientativa di bandi pubblici per il cinema e l’audiovisivo. Fa sempre fede il testo ufficiale pubblicato dall’ente erogatore.</p>
+              <p>La richiesta di verifica preliminare non comporta alcun vincolo contrattuale.</p>
+            `,
+          },
+        };
+
+        const modal = document.getElementById('legalModal');
+        const titleEl = document.getElementById('legalModalTitle');
+        const bodyEl = document.getElementById('legalModalBody');
+
+        function switchTab(tab) {
+          const key = LEGAL_CONTENT[tab] ? tab : 'privacy';
+          titleEl.textContent = LEGAL_CONTENT[key].title;
+          bodyEl.innerHTML = LEGAL_CONTENT[key].html;
+          document.querySelectorAll('[data-legal-switch]').forEach((btn) => {
+            const active = btn.getAttribute('data-legal-switch') === key;
+            btn.setAttribute('aria-selected', active ? 'true' : 'false');
+            btn.style.backgroundColor = active ? 'var(--accent-soft)' : 'transparent';
+            btn.style.color = active ? 'var(--accent)' : 'var(--text-muted)';
+          });
+        }
+
+        function openLegal(tab) {
+          switchTab(tab);
+          modal.classList.remove('hidden');
+          document.body.classList.add('overflow-hidden');
+        }
+
+        function closeLegal() {
+          modal.classList.add('hidden');
+          if (!document.querySelector('[role="dialog"]:not(.hidden)')) {
+            document.body.classList.remove('overflow-hidden');
+          }
+        }
+
+        document.querySelectorAll('[data-legal-tab]').forEach((btn) => {
+          btn.addEventListener('click', () => openLegal(btn.getAttribute('data-legal-tab')));
+        });
+        document.querySelectorAll('[data-legal-switch]').forEach((btn) => {
+          btn.addEventListener('click', () => switchTab(btn.getAttribute('data-legal-switch')));
+        });
+        document.getElementById('closeLegalModalBtn')?.addEventListener('click', closeLegal);
+        document.getElementById('footerCloseLegalModalBtn')?.addEventListener('click', closeLegal);
+        document.getElementById('legalModalBackdrop')?.addEventListener('click', closeLegal);
+
+        window.fmpShowToast = (message, tone = 'default') => {
+          const container = document.getElementById('toastContainer');
+          if (!container) return;
+          const el = document.createElement('div');
+          el.className = 'pointer-events-auto px-4 py-2.5 rounded-full text-xs font-medium transition-opacity duration-200 shadow-lg';
+          el.style.backgroundColor = tone === 'error' ? 'var(--st-suspended-bg)' : 'var(--text-ink)';
+          el.style.color = tone === 'error' ? 'var(--st-suspended-text)' : 'var(--bg-surface)';
+          el.textContent = message;
+          container.appendChild(el);
+          setTimeout(() => {
+            el.style.opacity = '0';
+            setTimeout(() => el.remove(), 220);
+          }, 2600);
+        };
+
+        window.fmpApplyTheme = (theme, persist = true) => {
+          const next = theme === 'dark' ? 'dark' : 'light';
+          document.documentElement.setAttribute('data-theme', next);
+          if (persist) {
+            try { localStorage.setItem('fmp_theme', next); } catch {}
+          }
+          const lightBtn = document.getElementById('themeLightBtn');
+          const darkBtn = document.getElementById('themeDarkBtn');
+          if (lightBtn && darkBtn) {
+            const isLight = next === 'light';
+            lightBtn.setAttribute('aria-pressed', String(isLight));
+            darkBtn.setAttribute('aria-pressed', String(!isLight));
+            lightBtn.classList.toggle('is-active', isLight);
+            darkBtn.classList.toggle('is-active', !isLight);
+          }
+          const mobileToggle = document.getElementById('mobileThemeToggle');
+          if (mobileToggle) {
+            const isDark = next === 'dark';
+            mobileToggle.setAttribute('aria-label', isDark ? 'Passa al tema chiaro (Carta)' : 'Passa al tema scuro (Sala)');
+            mobileToggle.setAttribute('aria-pressed', String(isDark));
+            const sun = mobileToggle.querySelector('[data-icon="sun"]');
+            const moon = mobileToggle.querySelector('[data-icon="moon"]');
+            if (sun && moon) {
+              sun.classList.toggle('hidden', !isDark);
+              moon.classList.toggle('hidden', isDark);
+            }
+          }
+        };
+
+        document.addEventListener('DOMContentLoaded', () => {
+          const current = document.documentElement.getAttribute('data-theme') || 'light';
+          window.fmpApplyTheme(current, false);
+          document.getElementById('themeLightBtn')?.addEventListener('click', () => window.fmpApplyTheme('light', true));
+          document.getElementById('themeDarkBtn')?.addEventListener('click', () => window.fmpApplyTheme('dark', true));
+          document.getElementById('mobileThemeToggle')?.addEventListener('click', () => {
+            const cur = document.documentElement.getAttribute('data-theme') || 'light';
+            window.fmpApplyTheme(cur === 'dark' ? 'light' : 'dark', true);
+          });
+        });
+      })();
+    </script>
+  </body>
+</html>
